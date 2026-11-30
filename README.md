@@ -7,7 +7,7 @@
 
 Grade coding agents on your machine: reproducible offline scores, a JSONL trajectory for every task, and a regression scoreboard between two runs.
 
-`agent-eval-obs` (`aeo`) is a local-first harness. It prepares a fresh workspace for each task, asks a pluggable adapter to solve it, writes every prompt, tool call, observation, and grade to JSONL, then prints a scoreboard. The same files can be replayed later, summarized, inventoried by tool or by recorded path, checked for failures, inventoried by grader, or diffed against another run. The mock adapter needs no API key and no network, so CI can check the score.
+`agent-eval-obs` (`aeo`) is a local-first harness. It prepares a fresh workspace for each task, asks a pluggable adapter to solve it, writes every prompt, tool call, observation, and grade to JSONL, then prints a scoreboard. The same files can be replayed later, summarized, inventoried by tool, by recorded path, or by event kind, checked for failures, inventoried by grader, or diffed against another run. The mock adapter needs no API key and no network, so CI can check the score.
 
 中文说明：[README.zh-CN.md](README.zh-CN.md)。课程实验：[docs/lab-zh.md](docs/lab-zh.md)。
 
@@ -296,6 +296,36 @@ In that fixture only `fix-sum` has a trajectory: 8 events, from `2026-11-01T00:0
 
 `started` and `ended` are the original `ts` strings of the first and last events whose `ts` parses as an aware datetime. They are not rewritten, and they are not the earliest and latest instants if the file is out of order. A missing, empty, non-string, or unparseable `ts` increments `unparsed` and does not move either end. `duration_ms` is a non-negative millisecond count when both ends parse: 0 when the instants are equal, and 0 when `ended` is earlier than `started`. When either end is missing, the duration is null in JSON and `-` in the table. `--task fix-sum` limits the table to one task. `--format json` prints the same report as one JSON object. Exit 0 means the report itself succeeded, including when no task has a trajectory or a computed duration is 0.
 
+Inventory every event in a saved run, grouped by kind. `aeo tools` and `aeo files` count only `tool_call` events. `aeo timing` reports spans, not kinds. `aeo failures` and `aeo grades` look at grader outcomes and the summary's task-level `error` field, not events whose `kind` is `error`. `aeo events` counts every JSONL object. This reads the saved JSONL. It does not call the adapter:
+
+```bash
+aeo events examples/fixtures/runs/baseline
+```
+
+```text
+agent-eval-obs 0.1.0  run baseline  adapter=fixture  model=fixture
+
+kind         events  tasks
+-----------  ------  -------
+task_start   1       fix-sum
+prompt       1       fix-sum
+thought      1       fix-sum
+tool_call    1       fix-sum
+observation  1       fix-sum
+final        1       fix-sum
+grade        1       fix-sum
+task_end     1       fix-sum
+
+kinds         8
+events        8
+tasks         1/8
+run dir       examples/fixtures/runs/baseline
+
+Computed from the JSONL log. The agent was not re-run.
+```
+
+In that fixture only `fix-sum` has a trajectory: 8 events, one each of `task_start`, `prompt`, `thought`, `tool_call`, `observation`, `final`, `grade`, and `task_end`, in that file order. The other seven tasks have no trajectory, so they add no kinds and do not appear in the table. The kind is the `kind` value when it is a non-empty string, kept exactly as written. A missing, empty, or non-string kind is shown as `(missing)`. This fixture has none. The candidate fixture has no trajectories, so `aeo events examples/fixtures/runs/candidate` prints `no events` and exits 0. `--task fix-sum` limits the inventory to one task, and the tasks footer becomes `1/1`. `--format json` prints the same inventory as one JSON object. Exit 0 means the report itself succeeded, including when there are no events.
+
 List the gold task set from the suite files. This does not run an adapter, grade anything, or write a run directory:
 
 ```bash
@@ -378,6 +408,7 @@ src/aeo/graders               exact, contains, regex, pytest, JSON, tool use, ju
         ├── src/aeo/failures  failed tasks and graders from the saved run
         ├── src/aeo/grades    passed, failed, and skipped graders for every task
         ├── src/aeo/timing    wall-clock span from ts values in the JSONL log
+        ├── src/aeo/events    event kinds grouped from the JSONL log
         ├── src/aeo/compare   per-task delta, category rollup, and pass rate
         └── aeo report        HTML or Markdown
 ```
@@ -396,6 +427,7 @@ aeo files RUN --task fix-sum --format text      # or json; reads saved paths
 aeo failures RUN --task TASK_ID --format text   # or json
 aeo grades RUN --task TASK_ID --format text     # or json; includes tasks that passed
 aeo timing RUN --task TASK_ID --format text     # or json; reads saved ts values
+aeo events RUN --task TASK_ID --format text     # or json; reads saved event kinds
 aeo compare RUN_A RUN_B --format text --fail-on-regression    # or json
 aeo list-runs --root .aeo/runs
 aeo list-tasks --suite suites --format text     # or json; --fail-on-incomplete
@@ -485,7 +517,7 @@ Each line of `trajectory.jsonl` is one JSON object. `kind` is one of:
 
 `task_start`, `prompt`, `thought`, `tool_call`, `observation`, `final`, `grade`, `task_end`, `error`, `external_start`, `external`.
 
-A `tool_call` and its `observation` share `step` and `call_id`. `grade` rows are the same objects stored in `summary.json`. `replay`, `stats`, `tools`, `files`, and `timing` read this file and stop there. `stats` counts tool calls per task and lists successful `edit_file` / `write_file` paths. `tools` groups every `tool_call` by tool name, with success and failure counts and the recorded paths. `files` groups every `tool_call` by the recorded path, including calls whose path is missing. `timing` reads the `ts` on each event and reports the wall-clock span. `failures` and `grades` use `grade` events only when that task has no non-empty `grades` list in `summary.json` or `result.json`. `grades` keeps every task, including the ones that passed. None of these commands calls the agent.
+A `tool_call` and its `observation` share `step` and `call_id`. `grade` rows are the same objects stored in `summary.json`. `replay`, `stats`, `tools`, `files`, `timing`, and `events` read this file and stop there. `stats` counts tool calls per task and lists successful `edit_file` / `write_file` paths. `tools` groups every `tool_call` by tool name, with success and failure counts and the recorded paths. `files` groups every `tool_call` by the recorded path, including calls whose path is missing. `timing` reads the `ts` on each event and reports the wall-clock span. `events` counts every object and groups by `kind`, including kinds other than `tool_call`. A missing, empty, or non-string `kind` is `(missing)`. `failures` and `grades` use `grade` events only when that task has no non-empty `grades` list in `summary.json` or `result.json`. `grades` keeps every task, including the ones that passed. None of these commands calls the agent.
 
 ## Development
 
@@ -503,6 +535,8 @@ aeo failures examples/fixtures/runs/baseline
 aeo grades examples/fixtures/runs/baseline
 aeo timing examples/fixtures/runs/baseline
 aeo timing examples/fixtures/runs/candidate
+aeo events examples/fixtures/runs/baseline
+aeo events examples/fixtures/runs/candidate
 ```
 
 Python 3.11 or newer. Runtime dependency: PyYAML. pytest is the dev extra, and the pytest grader uses the same interpreter. CI runs the test suite, `aeo list-tasks` on the shipped suite, and the mock scoreboard on 3.11 and 3.12.
@@ -523,9 +557,10 @@ src/aeo/files.py                recorded paths grouped from a saved run
 src/aeo/failures.py             failed tasks and graders from a saved run
 src/aeo/grades.py               passed, failed, and skipped graders for every task
 src/aeo/timing.py               wall-clock span from ts values in a saved run
+src/aeo/events.py               event-kind inventory of a saved run
 src/aeo/inventory.py            task inventory from suite files
 src/aeo/compare/                scoreboard diff
-src/aeo/cli.py                  aeo run | replay | compare | list-runs | list-tasks | report | stats | tools | files | failures | grades | timing
+src/aeo/cli.py                  aeo run | replay | compare | list-runs | list-tasks | report | stats | tools | files | failures | grades | timing | events
 examples/fixtures/runs/         baseline and candidate for compare
 examples/external_agent.md      how to wrap a local coding agent
 examples/config.example.toml    model and base URL, no secrets

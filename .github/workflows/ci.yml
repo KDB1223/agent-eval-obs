@@ -45,3 +45,7 @@ jobs:
         run: |
           aeo files examples/fixtures/runs/baseline
           aeo files examples/fixtures/runs/candidate
+      - name: Inventory fixture event kinds
+        run: |
+          aeo events examples/fixtures/runs/baseline
+          aeo events examples/fixtures/runs/candidate
