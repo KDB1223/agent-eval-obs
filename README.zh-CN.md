@@ -7,7 +7,7 @@
 
 在本机给编程智能体打分：离线分数可复现，每个任务留下 JSONL 轨迹，两次运行可以做成回归记分板。
 
-`agent-eval-obs`（命令名 `aeo`）是一个本地优先的评测工具。它为每个任务准备一块新的工作区，调用可替换的适配器去解题，把提示、工具调用、观察和评分逐行写入 JSONL，然后打印记分板。同一份记录可以事后回放、汇总、按工具名或按记录的路径清点调用、列出失败、按评分器列成清单，也可以和另一次运行对比。Mock 适配器不需要 API key，也不需要网络，因此 CI 可以直接核对分数。
+`agent-eval-obs`（命令名 `aeo`）是一个本地优先的评测工具。它为每个任务准备一块新的工作区，调用可替换的适配器去解题，把提示、工具调用、观察和评分逐行写入 JSONL，然后打印记分板。同一份记录可以事后回放、汇总、按工具名或按记录的路径清点调用、按事件种类清点、列出失败、按评分器列成清单，也可以和另一次运行对比。Mock 适配器不需要 API key，也不需要网络，因此 CI 可以直接核对分数。
 
 English: [README.md](README.md). 课程实验说明：[docs/lab-zh.md](docs/lab-zh.md).
 
@@ -277,6 +277,36 @@ Computed from the JSONL log. The agent was not re-run.
 
 `started` 和 `ended` 是文件里第一条和最后一条能解析成带时区时间的 `ts` 原文字符串。它们不会被改写，也不是文件乱序时的最早和最晚时刻。缺失、空白、非字符串或无法解析的 `ts` 会计入 `unparsed`，并且不会挪动两端。两端都能解析时，`duration_ms` 是一个非负的毫秒数：两个时刻相同是 0，`ended` 早于 `started` 也是 0。任一端缺失时，JSON 里的时长是 null，表里是 `-`。`--task fix-sum` 只留一行。`--format json` 把同一份报告打成一个 JSON 对象。退出码 0 表示报告本身成功，即使没有题目带轨迹，或者算出来的时长是 0。
 
+按事件种类清点一次已经落盘的运行。`aeo tools` 和 `aeo files` 只数 `tool_call`。`aeo timing` 报告的是时间跨度，不是 kind。`aeo failures` 和 `aeo grades` 看的是评分结果，以及 summary 里题目级的 `error` 字段，不是 JSONL 里 `kind` 为 `error` 的事件。`aeo events` 统计每一个 JSON 对象，并按 `kind` 分组。这一步只读保存的 JSONL，不会调用适配器：
+
+```bash
+aeo events examples/fixtures/runs/baseline
+```
+
+```text
+agent-eval-obs 0.1.0  run baseline  adapter=fixture  model=fixture
+
+kind         events  tasks
+-----------  ------  -------
+task_start   1       fix-sum
+prompt       1       fix-sum
+thought      1       fix-sum
+tool_call    1       fix-sum
+observation  1       fix-sum
+final        1       fix-sum
+grade        1       fix-sum
+task_end     1       fix-sum
+
+kinds         8
+events        8
+tasks         1/8
+run dir       examples/fixtures/runs/baseline
+
+Computed from the JSONL log. The agent was not re-run.
+```
+
+这份示例里只有 `fix-sum` 有轨迹：8 个事件，按文件顺序各一行，分别是 `task_start`、`prompt`、`thought`、`tool_call`、`observation`、`final`、`grade`、`task_end`。另外 7 道题没有轨迹，所以不会多出种类，也不会出现在表里。`kind` 是非空字符串时原样保留，不改大小写，也不改写。缺失、为空或不是字符串时显示为 `(missing)`。这份示例里没有这种行。candidate 没有任何轨迹，所以 `aeo events examples/fixtures/runs/candidate` 打印 `no events`，退出码为 0。`--task fix-sum` 只统计一道题，表下的 `tasks` 变成 `1/1`。`--format json` 把同一份清单打成一个 JSON 对象。退出码 0 表示报告本身成功，即使没有事件。
+
 按题目文件列出这套题的覆盖情况。这一步不运行适配器，不评分，也不写运行目录：
 
 ```bash
@@ -359,6 +389,7 @@ src/aeo/graders               精确匹配、包含、正则、pytest、JSON、�
         ├── src/aeo/failures  从已保存的运行列出失败题目和评分
         ├── src/aeo/grades    每一题通过、失败、跳过的评分
         ├── src/aeo/timing    从 JSONL 里的 ts 计算墙钟跨度
+        ├── src/aeo/events    从 JSONL 按事件种类清点
         ├── src/aeo/compare   逐题差值、分类汇总和通过率
         └── aeo report        HTML 或 Markdown
 ```
@@ -377,6 +408,7 @@ aeo files RUN --task fix-sum --format text      # 或 json；只读已记录的�
 aeo failures RUN --task TASK_ID --format text   # 或 json
 aeo grades RUN --task TASK_ID --format text     # 或 json；包括通过的题
 aeo timing RUN --task TASK_ID --format text     # 或 json；只读已保存的 ts
+aeo events RUN --task TASK_ID --format text     # 或 json；只读已保存的事件种类
 aeo compare RUN_A RUN_B --format text --fail-on-regression    # 或 json
 aeo list-runs --root .aeo/runs
 aeo list-tasks --suite suites --format text     # 或 json；--fail-on-incomplete
@@ -464,7 +496,7 @@ aeo run --adapter command \
 
 `task_start`、`prompt`、`thought`、`tool_call`、`observation`、`final`、`grade`、`task_end`、`error`、`external_start`、`external`。
 
-一次 `tool_call` 和对应的 `observation` 共用 `step` 与 `call_id`。`grade` 行与 `summary.json` 里的评分对象相同。`replay`、`stats`、`tools`、`files` 和 `timing` 只读这个文件。`stats` 按题统计工具调用，并列出成功的 `edit_file` / `write_file` 路径。`tools` 按工具名汇总每一次 `tool_call`，带上成功和失败次数，以及记录下来的路径。`files` 按记录的路径汇总每一次 `tool_call`，路径缺失的调用也算在内。`timing` 读取每条事件上的 `ts`，报告墙钟跨度。`failures` 和 `grades` 只有在该题的 `summary.json` 和 `result.json` 都没有非空 `grades` 时，才使用这里的 `grade` 事件。`grades` 会留下每一道题，包括通过的题。这些命令都不会调用智能体。
+一次 `tool_call` 和对应的 `observation` 共用 `step` 与 `call_id`。`grade` 行与 `summary.json` 里的评分对象相同。`replay`、`stats`、`tools`、`files`、`timing` 和 `events` 只读这个文件。`stats` 按题统计工具调用，并列出成功的 `edit_file` / `write_file` 路径。`tools` 按工具名汇总每一次 `tool_call`，带上成功和失败次数，以及记录下来的路径。`files` 按记录的路径汇总每一次 `tool_call`，路径缺失的调用也算在内。`timing` 读取每条事件上的 `ts`，报告墙钟跨度。`events` 统计每一个对象，并按 `kind` 分组，不只看 `tool_call`。`kind` 缺失、为空或不是字符串时记成 `(missing)`。`failures` 和 `grades` 只有在该题的 `summary.json` 和 `result.json` 都没有非空 `grades` 时，才使用这里的 `grade` 事件。`grades` 会留下每一道题，包括通过的题。这些命令都不会调用智能体。
 
 ## 开发
 
@@ -482,6 +514,8 @@ aeo failures examples/fixtures/runs/baseline
 aeo grades examples/fixtures/runs/baseline
 aeo timing examples/fixtures/runs/baseline
 aeo timing examples/fixtures/runs/candidate
+aeo events examples/fixtures/runs/baseline
+aeo events examples/fixtures/runs/candidate
 ```
 
 需要 Python 3.11 及以上。运行时依赖 PyYAML。pytest 是开发额外依赖，pytest 评分器使用当前解释器。CI 在 3.11 和 3.12 上运行测试、对自带套件执行 `aeo list-tasks`，以及 mock 记分板。
@@ -502,9 +536,10 @@ src/aeo/files.py                按记录的路径清点已保存运行的工具
 src/aeo/failures.py             已保存运行的失败题目和评分
 src/aeo/grades.py               每一题通过、失败、跳过的评分
 src/aeo/timing.py               从已保存运行的 ts 计算墙钟跨度
+src/aeo/events.py               按事件种类清点已保存运行
 src/aeo/inventory.py            从题目文件列出覆盖清单
 src/aeo/compare/                记分板差值
-src/aeo/cli.py                  aeo run | replay | compare | list-runs | list-tasks | report | stats | tools | files | failures | grades | timing
+src/aeo/cli.py                  aeo run | replay | compare | list-runs | list-tasks | report | stats | tools | files | failures | grades | timing | events
 examples/fixtures/runs/         用于 compare 的 baseline 与 candidate
 examples/external_agent.md      如何接上本地编程智能体
 examples/config.example.toml    模型与 base URL，不含密钥

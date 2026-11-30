@@ -1,4 +1,4 @@
-"""Command-line interface: run, replay, compare, list-runs, list-tasks, report, stats, tools, files, failures, grades, timing."""
+"""Command-line interface: run, replay, compare, list-runs, list-tasks, report, stats, tools, files, failures, grades, timing, events."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from aeo import __version__
 from aeo.adapters.factory import build_adapter
 from aeo.compare.diff import compare_runs, format_compare
 from aeo.errors import AeoError, UsageError
+from aeo.events import render_events
 from aeo.failures import render_failures
 from aeo.files import render_files
 from aeo.grades import render_grades
@@ -170,6 +171,20 @@ def build_parser() -> argparse.ArgumentParser:
     timing.add_argument("--root", default=".aeo/runs")
     timing.add_argument("--format", choices=["text", "json"], default="text")
     timing.set_defaults(func=_cmd_timing)
+
+    events_cmd = commands.add_parser(
+        "events",
+        help="inventory event kinds from a saved run",
+        description=(
+            "Inventory event kinds recorded in a saved run, grouped by kind. "
+            "Reads trajectory JSONL only. The agent is not re-run."
+        ),
+    )
+    events_cmd.add_argument("run", help="run id or path to a run directory")
+    events_cmd.add_argument("--task", default=None, help="one task id")
+    events_cmd.add_argument("--root", default=".aeo/runs")
+    events_cmd.add_argument("--format", choices=["text", "json"], default="text")
+    events_cmd.set_defaults(func=_cmd_events)
     return parser
 
 
@@ -318,6 +333,13 @@ def _cmd_timing(args: argparse.Namespace) -> int:
     run_dir = resolve_run(args.run, args.root)
     summary = load_summary(run_dir)
     sys.stdout.write(render_timing(summary, run_dir, task_id=args.task, fmt=args.format))
+    return 0
+
+
+def _cmd_events(args: argparse.Namespace) -> int:
+    run_dir = resolve_run(args.run, args.root)
+    summary = load_summary(run_dir)
+    sys.stdout.write(render_events(summary, run_dir, task_id=args.task, fmt=args.format))
     return 0
 
 
