@@ -49,3 +49,7 @@ jobs:
         run: |
           aeo events examples/fixtures/runs/baseline
           aeo events examples/fixtures/runs/candidate
+      - name: Inventory fixture final answers
+        run: |
+          aeo finals examples/fixtures/runs/baseline
+          aeo finals examples/fixtures/runs/candidate
