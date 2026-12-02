@@ -1,4 +1,4 @@
-"""Command-line interface: run, replay, compare, list-runs, list-tasks, report, stats, tools, files, failures, grades, timing, events."""
+"""Command-line interface: run, replay, compare, list-runs, list-tasks, report, stats, tools, files, failures, grades, timing, events, finals."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from aeo.adapters.factory import build_adapter
 from aeo.compare.diff import compare_runs, format_compare
 from aeo.errors import AeoError, UsageError
 from aeo.events import render_events
+from aeo.finals import render_finals
 from aeo.failures import render_failures
 from aeo.files import render_files
 from aeo.grades import render_grades
@@ -185,6 +186,20 @@ def build_parser() -> argparse.ArgumentParser:
     events_cmd.add_argument("--root", default=".aeo/runs")
     events_cmd.add_argument("--format", choices=["text", "json"], default="text")
     events_cmd.set_defaults(func=_cmd_events)
+
+    finals_cmd = commands.add_parser(
+        "finals",
+        help="inventory recorded final answers from a saved run",
+        description=(
+            "Inventory final answers recorded in a saved run. "
+            "Reads trajectory JSONL only. The agent is not re-run."
+        ),
+    )
+    finals_cmd.add_argument("run", help="run id or path to a run directory")
+    finals_cmd.add_argument("--task", default=None, help="one task id")
+    finals_cmd.add_argument("--root", default=".aeo/runs")
+    finals_cmd.add_argument("--format", choices=["text", "json"], default="text")
+    finals_cmd.set_defaults(func=_cmd_finals)
     return parser
 
 
@@ -340,6 +355,13 @@ def _cmd_events(args: argparse.Namespace) -> int:
     run_dir = resolve_run(args.run, args.root)
     summary = load_summary(run_dir)
     sys.stdout.write(render_events(summary, run_dir, task_id=args.task, fmt=args.format))
+    return 0
+
+
+def _cmd_finals(args: argparse.Namespace) -> int:
+    run_dir = resolve_run(args.run, args.root)
+    summary = load_summary(run_dir)
+    sys.stdout.write(render_finals(summary, run_dir, task_id=args.task, fmt=args.format))
     return 0
 
 
