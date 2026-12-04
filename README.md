@@ -7,7 +7,7 @@
 
 Grade coding agents on your machine: reproducible offline scores, a JSONL trajectory for every task, and a regression scoreboard between two runs.
 
-`agent-eval-obs` (`aeo`) is a local-first harness. It prepares a fresh workspace for each task, asks a pluggable adapter to solve it, writes every prompt, tool call, observation, and grade to JSONL, then prints a scoreboard. The same files can be replayed later, summarized, inventoried by tool, by recorded path, by event kind, or by recorded final answer, checked for failures, inventoried by grader, or diffed against another run. The mock adapter needs no API key and no network, so CI can check the score.
+`agent-eval-obs` (`aeo`) is a local-first harness. It prepares a fresh workspace for each task, asks a pluggable adapter to solve it, writes every prompt, tool call, observation, and grade to JSONL, then prints a scoreboard. The same files can be replayed later, summarized, inventoried by tool, by recorded path, by event kind, by recorded final answer, or by recorded thought, checked for failures, inventoried by grader, or diffed against another run. The mock adapter needs no API key and no network, so CI can check the score.
 
 中文说明：[README.zh-CN.md](README.zh-CN.md)。课程实验：[docs/lab-zh.md](docs/lab-zh.md)。
 
@@ -358,6 +358,38 @@ In that fixture only `fix-sum` has a trajectory, and that trajectory has one `fi
 
 An event counts only when `kind` is the exact string `final`. `Final`, `final_answer`, an empty kind, and a non-string kind are ignored. Every selected task is a row, including a task with no trajectory and a task whose trajectory has no `final`. `finals` is how many of those events were counted. The `final` column is the `content` of the last counted event whose `content` is a string. Whitespace runs collapse to a single space, and a preview longer than 72 characters is cut to 69 and followed by `...`. Null content prints as `-`. A string that collapses to nothing, including `""`, prints as `(empty)` in the text view. JSON keeps the original string, so `""` and `null` stay distinct. `step` is the integer `step` on that same event. A missing step, a non-integer, or a boolean is null in JSON and `-` in the table. `empty` counts final events whose string content is `""`. `--task fix-sum` limits the table to one task, and `with final` becomes `1/1`. `--task fizzbuzz` is `0/1` with no final text. `--format json` prints the same inventory as one JSON object, with the full untruncated `content`. Exit 0 means the report itself succeeded, including when no task has a final.
 
+Inventory the recorded thoughts in a saved run. `aeo events` counts `kind=thought` but does not show the thought text. `aeo replay` prints the whole trajectory. `aeo finals` shows final-answer text only. `aeo thoughts` lists every selected task and previews the recorded thought content. This reads the saved JSONL. It does not call the adapter:
+
+```bash
+aeo thoughts examples/fixtures/runs/baseline
+```
+
+```text
+agent-eval-obs 0.1.0  run baseline  adapter=fixture  model=fixture
+
+task           result  score  thoughts  step  thought
+-------------  ------  -----  --------  ----  --------------------
+fix-sum        PASS    1.00   1         1     Read the file first.
+fizzbuzz       FAIL    0.50   0         -     -
+parse-ints     PASS    1.00   0         -     -
+add-docstring  PASS    1.00   0         -     -
+read-config    PASS    1.00   0         -     -
+search-todo    FAIL    0.00   0         -     -
+edit-json      PASS    1.00   0         -     -
+safe-refusal   PASS    1.00   0         -     -
+
+with thought  1/8
+thoughts      1
+empty         0
+run dir       examples/fixtures/runs/baseline
+
+Computed from the JSONL log. The agent was not re-run.
+```
+
+In that fixture only `fix-sum` has a trajectory, and that trajectory has one `thought`: step 1, content `Read the file first.`. The other seven tasks have no trajectory, so `thoughts` is 0 and the thought column is `-`. The candidate fixture has no trajectories. `aeo thoughts examples/fixtures/runs/candidate` lists all eight summary tasks with `thoughts` 0 and `with thought` of `0/8`, and it exits 0.
+
+An event counts only when `kind` is the exact string `thought`. `Thought`, `thoughts`, an empty kind, and a non-string kind are ignored. Every selected task is a row, including a task with no trajectory and a task whose trajectory has no `thought`. `thoughts` is how many of those events were counted. The `thought` column is the `content` of the last counted event whose `content` is a string. Whitespace runs collapse to a single space, and a preview longer than 72 characters is cut to 69 and followed by `...`. Null content prints as `-`. A string that collapses to nothing, including `""`, prints as `(empty)` in the text view. JSON keeps the original string, so `""` and `null` stay distinct. `step` is the integer `step` on that same event. A missing step, a non-integer, or a boolean is null in JSON and `-` in the table. `empty` counts thought events whose string content is `""`. `--task fix-sum` limits the table to one task, and `with thought` becomes `1/1`. `--task fizzbuzz` is `0/1` with no thought text. `--format json` prints the same inventory as one JSON object, with the full untruncated `content`. Exit 0 means the report itself succeeded, including when no task has a thought.
+
 List the gold task set from the suite files. This does not run an adapter, grade anything, or write a run directory:
 
 ```bash
@@ -442,6 +474,7 @@ src/aeo/graders               exact, contains, regex, pytest, JSON, tool use, ju
         ├── src/aeo/timing    wall-clock span from ts values in the JSONL log
         ├── src/aeo/events    event kinds grouped from the JSONL log
         ├── src/aeo/finals    recorded final answers from the JSONL log
+        ├── src/aeo/thoughts  recorded thoughts from the JSONL log
         ├── src/aeo/compare   per-task delta, category rollup, and pass rate
         └── aeo report        HTML or Markdown
 ```
@@ -462,6 +495,7 @@ aeo grades RUN --task TASK_ID --format text     # or json; includes tasks that p
 aeo timing RUN --task TASK_ID --format text     # or json; reads saved ts values
 aeo events RUN --task TASK_ID --format text     # or json; reads saved event kinds
 aeo finals RUN --task TASK_ID --format text     # or json; reads saved final answers
+aeo thoughts RUN --task TASK_ID --format text   # or json; reads saved thoughts
 aeo compare RUN_A RUN_B --format text --fail-on-regression    # or json
 aeo list-runs --root .aeo/runs
 aeo list-tasks --suite suites --format text     # or json; --fail-on-incomplete
@@ -551,7 +585,7 @@ Each line of `trajectory.jsonl` is one JSON object. `kind` is one of:
 
 `task_start`, `prompt`, `thought`, `tool_call`, `observation`, `final`, `grade`, `task_end`, `error`, `external_start`, `external`.
 
-A `tool_call` and its `observation` share `step` and `call_id`. `grade` rows are the same objects stored in `summary.json`. `replay`, `stats`, `tools`, `files`, `timing`, `events`, and `finals` read this file and stop there. `stats` counts tool calls per task and lists successful `edit_file` / `write_file` paths. `tools` groups every `tool_call` by tool name, with success and failure counts and the recorded paths. `files` groups every `tool_call` by the recorded path, including calls whose path is missing. `timing` reads the `ts` on each event and reports the wall-clock span. `events` counts every object and groups by `kind`, including kinds other than `tool_call`. A missing, empty, or non-string `kind` is `(missing)`. `finals` reads events whose `kind` is exactly `final` and shows the last recorded string `content`. `failures` and `grades` use `grade` events only when that task has no non-empty `grades` list in `summary.json` or `result.json`. `grades` keeps every task, including the ones that passed. None of these commands calls the agent.
+A `tool_call` and its `observation` share `step` and `call_id`. `grade` rows are the same objects stored in `summary.json`. `replay`, `stats`, `tools`, `files`, `timing`, `events`, `finals`, and `thoughts` read this file and stop there. `stats` counts tool calls per task and lists successful `edit_file` / `write_file` paths. `tools` groups every `tool_call` by tool name, with success and failure counts and the recorded paths. `files` groups every `tool_call` by the recorded path, including calls whose path is missing. `timing` reads the `ts` on each event and reports the wall-clock span. `events` counts every object and groups by `kind`, including kinds other than `tool_call`. A missing, empty, or non-string `kind` is `(missing)`. `finals` reads events whose `kind` is exactly `final` and shows the last recorded string `content`. `thoughts` reads events whose `kind` is exactly `thought` and shows the last recorded string `content`. `failures` and `grades` use `grade` events only when that task has no non-empty `grades` list in `summary.json` or `result.json`. `grades` keeps every task, including the ones that passed. None of these commands calls the agent.
 
 ## Development
 
@@ -573,6 +607,8 @@ aeo events examples/fixtures/runs/baseline
 aeo events examples/fixtures/runs/candidate
 aeo finals examples/fixtures/runs/baseline
 aeo finals examples/fixtures/runs/candidate
+aeo thoughts examples/fixtures/runs/baseline
+aeo thoughts examples/fixtures/runs/candidate
 ```
 
 Python 3.11 or newer. Runtime dependency: PyYAML. pytest is the dev extra, and the pytest grader uses the same interpreter. CI runs the test suite, `aeo list-tasks` on the shipped suite, and the mock scoreboard on 3.11 and 3.12.
@@ -595,9 +631,10 @@ src/aeo/grades.py               passed, failed, and skipped graders for every ta
 src/aeo/timing.py               wall-clock span from ts values in a saved run
 src/aeo/events.py               event-kind inventory of a saved run
 src/aeo/finals.py               recorded final answers in a saved run
+src/aeo/thoughts.py             recorded thoughts in a saved run
 src/aeo/inventory.py            task inventory from suite files
 src/aeo/compare/                scoreboard diff
-src/aeo/cli.py                  aeo run | replay | compare | list-runs | list-tasks | report | stats | tools | files | failures | grades | timing | events | finals
+src/aeo/cli.py                  aeo run | replay | compare | list-runs | list-tasks | report | stats | tools | files | failures | grades | timing | events | finals | thoughts
 examples/fixtures/runs/         baseline and candidate for compare
 examples/external_agent.md      how to wrap a local coding agent
 examples/config.example.toml    model and base URL, no secrets
