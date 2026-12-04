@@ -53,3 +53,7 @@ jobs:
         run: |
           aeo finals examples/fixtures/runs/baseline
           aeo finals examples/fixtures/runs/candidate
+      - name: Inventory fixture thoughts
+        run: |
+          aeo thoughts examples/fixtures/runs/baseline
+          aeo thoughts examples/fixtures/runs/candidate

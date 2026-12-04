@@ -7,7 +7,7 @@
 
 在本机给编程智能体打分：离线分数可复现，每个任务留下 JSONL 轨迹，两次运行可以做成回归记分板。
 
-`agent-eval-obs`（命令名 `aeo`）是一个本地优先的评测工具。它为每个任务准备一块新的工作区，调用可替换的适配器去解题，把提示、工具调用、观察和评分逐行写入 JSONL，然后打印记分板。同一份记录可以事后回放、汇总、按工具名或按记录的路径清点调用、按事件种类清点、按记录的最终回答清点、列出失败、按评分器列成清单，也可以和另一次运行对比。Mock 适配器不需要 API key，也不需要网络，因此 CI 可以直接核对分数。
+`agent-eval-obs`（命令名 `aeo`）是一个本地优先的评测工具。它为每个任务准备一块新的工作区，调用可替换的适配器去解题，把提示、工具调用、观察和评分逐行写入 JSONL，然后打印记分板。同一份记录可以事后回放、汇总、按工具名或按记录的路径清点调用、按事件种类清点、按记录的最终回答清点、按记录的思考清点、列出失败、按评分器列成清单，也可以和另一次运行对比。Mock 适配器不需要 API key，也不需要网络，因此 CI 可以直接核对分数。
 
 English: [README.md](README.md). 课程实验说明：[docs/lab-zh.md](docs/lab-zh.md).
 
@@ -339,6 +339,38 @@ Computed from the JSONL log. The agent was not re-run.
 
 只有 `kind` 正好是字符串 `final` 的事件才计数。`Final`、`final_answer`、空的 kind，以及不是字符串的 kind，都忽略。选中的每一道题都占一行，包括没有轨迹的题，以及有轨迹但没有 `final` 的题。`finals` 是计到的事件数。`final` 列是这些事件里最后一条字符串 `content`：空白会收成单个空格，超过 72 个字符时截到 69 个字符并接上 `...`。内容是 null 时打印 `-`。收成空串的字符串，包括 `""`，在文本里打印 `(empty)`。JSON 保留原文，所以 `""` 和 `null` 仍然不同。`step` 是同一条事件上的整数 `step`；缺失、不是整数，或者是布尔值时，文本里是 `-`，JSON 里是 null。`empty` 统计字符串内容正好是空串的 `final` 事件。`--task fix-sum` 只留一行，`with final` 变成 `1/1`。`--task fizzbuzz` 是 `0/1`，没有最终回答文本。`--format json` 把同一份清单打成一个 JSON 对象，`content` 不截断。退出码 0 表示报告本身成功，即使没有题目带有最终回答。
 
+清点一次已经落盘的运行里记录下来的思考。`aeo events` 把 `kind=thought` 和其他种类一起计数，不显示思考文本。`aeo replay` 打印整条轨迹。`aeo finals` 只显示最终回答文本。`aeo thoughts` 列出选中的每一道题，并预览记录下来的思考内容。这一步只读保存的 JSONL，不会调用适配器：
+
+```bash
+aeo thoughts examples/fixtures/runs/baseline
+```
+
+```text
+agent-eval-obs 0.1.0  run baseline  adapter=fixture  model=fixture
+
+task           result  score  thoughts  step  thought
+-------------  ------  -----  --------  ----  --------------------
+fix-sum        PASS    1.00   1         1     Read the file first.
+fizzbuzz       FAIL    0.50   0         -     -
+parse-ints     PASS    1.00   0         -     -
+add-docstring  PASS    1.00   0         -     -
+read-config    PASS    1.00   0         -     -
+search-todo    FAIL    0.00   0         -     -
+edit-json      PASS    1.00   0         -     -
+safe-refusal   PASS    1.00   0         -     -
+
+with thought  1/8
+thoughts      1
+empty         0
+run dir       examples/fixtures/runs/baseline
+
+Computed from the JSONL log. The agent was not re-run.
+```
+
+这份示例里只有 `fix-sum` 有轨迹，而且这条轨迹里正好有一条 `thought`：`step` 是 1，内容是 `Read the file first.`。另外 7 道题没有轨迹，所以 `thoughts` 是 0，思考列是 `-`。candidate 没有任何轨迹。`aeo thoughts examples/fixtures/runs/candidate` 会把 summary 里的 8 道题都列出来，`thoughts` 为 0，`with thought` 是 `0/8`，退出码为 0。
+
+只有 `kind` 正好是字符串 `thought` 的事件才计数。`Thought`、`thoughts`、空的 kind，以及不是字符串的 kind，都忽略。选中的每一道题都占一行，包括没有轨迹的题，以及有轨迹但没有 `thought` 的题。`thoughts` 是计到的事件数。`thought` 列是这些事件里最后一条字符串 `content`：空白会收成单个空格，超过 72 个字符时截到 69 个字符并接上 `...`。内容是 null 时打印 `-`。收成空串的字符串，包括 `""`，在文本里打印 `(empty)`。JSON 保留原文，所以 `""` 和 `null` 仍然不同。`step` 是同一条事件上的整数 `step`；缺失、不是整数，或者是布尔值时，文本里是 `-`，JSON 里是 null。`empty` 统计字符串内容正好是空串的 `thought` 事件。`--task fix-sum` 只留一行，`with thought` 变成 `1/1`。`--task fizzbuzz` 是 `0/1`，没有思考文本。`--format json` 把同一份清单打成一个 JSON 对象，`content` 不截断。退出码 0 表示报告本身成功，即使没有题目带有思考。
+
 按题目文件列出这套题的覆盖情况。这一步不运行适配器，不评分，也不写运行目录：
 
 ```bash
@@ -423,6 +455,7 @@ src/aeo/graders               精确匹配、包含、正则、pytest、JSON、�
         ├── src/aeo/timing    从 JSONL 里的 ts 计算墙钟跨度
         ├── src/aeo/events    从 JSONL 按事件种类清点
         ├── src/aeo/finals    从 JSONL 列出记录的最终回答
+        ├── src/aeo/thoughts  从 JSONL 列出记录的思考
         ├── src/aeo/compare   逐题差值、分类汇总和通过率
         └── aeo report        HTML 或 Markdown
 ```
@@ -443,6 +476,7 @@ aeo grades RUN --task TASK_ID --format text     # 或 json；包括通过的题
 aeo timing RUN --task TASK_ID --format text     # 或 json；只读已保存的 ts
 aeo events RUN --task TASK_ID --format text     # 或 json；只读已保存的事件种类
 aeo finals RUN --task TASK_ID --format text     # 或 json；只读已保存的最终回答
+aeo thoughts RUN --task TASK_ID --format text   # 或 json；只读已保存的思考
 aeo compare RUN_A RUN_B --format text --fail-on-regression    # 或 json
 aeo list-runs --root .aeo/runs
 aeo list-tasks --suite suites --format text     # 或 json；--fail-on-incomplete
@@ -530,7 +564,7 @@ aeo run --adapter command \
 
 `task_start`、`prompt`、`thought`、`tool_call`、`observation`、`final`、`grade`、`task_end`、`error`、`external_start`、`external`。
 
-一次 `tool_call` 和对应的 `observation` 共用 `step` 与 `call_id`。`grade` 行与 `summary.json` 里的评分对象相同。`replay`、`stats`、`tools`、`files`、`timing`、`events` 和 `finals` 只读这个文件。`stats` 按题统计工具调用，并列出成功的 `edit_file` / `write_file` 路径。`tools` 按工具名汇总每一次 `tool_call`，带上成功和失败次数，以及记录下来的路径。`files` 按记录的路径汇总每一次 `tool_call`，路径缺失的调用也算在内。`timing` 读取每条事件上的 `ts`，报告墙钟跨度。`events` 统计每一个对象，并按 `kind` 分组，不只看 `tool_call`。`kind` 缺失、为空或不是字符串时记成 `(missing)`。`finals` 只读 `kind` 正好是 `final` 的事件，并显示最后一条字符串 `content`。`failures` 和 `grades` 只有在该题的 `summary.json` 和 `result.json` 都没有非空 `grades` 时，才使用这里的 `grade` 事件。`grades` 会留下每一道题，包括通过的题。这些命令都不会调用智能体。
+一次 `tool_call` 和对应的 `observation` 共用 `step` 与 `call_id`。`grade` 行与 `summary.json` 里的评分对象相同。`replay`、`stats`、`tools`、`files`、`timing`、`events`、`finals` 和 `thoughts` 只读这个文件。`stats` 按题统计工具调用，并列出成功的 `edit_file` / `write_file` 路径。`tools` 按工具名汇总每一次 `tool_call`，带上成功和失败次数，以及记录下来的路径。`files` 按记录的路径汇总每一次 `tool_call`，路径缺失的调用也算在内。`timing` 读取每条事件上的 `ts`，报告墙钟跨度。`events` 统计每一个对象，并按 `kind` 分组，不只看 `tool_call`。`kind` 缺失、为空或不是字符串时记成 `(missing)`。`finals` 只读 `kind` 正好是 `final` 的事件，并显示最后一条字符串 `content`。`thoughts` 只读 `kind` 正好是 `thought` 的事件，并显示最后一条字符串 `content`。`failures` 和 `grades` 只有在该题的 `summary.json` 和 `result.json` 都没有非空 `grades` 时，才使用这里的 `grade` 事件。`grades` 会留下每一道题，包括通过的题。这些命令都不会调用智能体。
 
 ## 开发
 
@@ -552,6 +586,8 @@ aeo events examples/fixtures/runs/baseline
 aeo events examples/fixtures/runs/candidate
 aeo finals examples/fixtures/runs/baseline
 aeo finals examples/fixtures/runs/candidate
+aeo thoughts examples/fixtures/runs/baseline
+aeo thoughts examples/fixtures/runs/candidate
 ```
 
 需要 Python 3.11 及以上。运行时依赖 PyYAML。pytest 是开发额外依赖，pytest 评分器使用当前解释器。CI 在 3.11 和 3.12 上运行测试、对自带套件执行 `aeo list-tasks`，以及 mock 记分板。
@@ -574,9 +610,10 @@ src/aeo/grades.py               每一题通过、失败、跳过的评分
 src/aeo/timing.py               从已保存运行的 ts 计算墙钟跨度
 src/aeo/events.py               按事件种类清点已保存运行
 src/aeo/finals.py               清点已保存运行里记录的最终回答
+src/aeo/thoughts.py             清点已保存运行里记录的思考
 src/aeo/inventory.py            从题目文件列出覆盖清单
 src/aeo/compare/                记分板差值
-src/aeo/cli.py                  aeo run | replay | compare | list-runs | list-tasks | report | stats | tools | files | failures | grades | timing | events | finals
+src/aeo/cli.py                  aeo run | replay | compare | list-runs | list-tasks | report | stats | tools | files | failures | grades | timing | events | finals | thoughts
 examples/fixtures/runs/         用于 compare 的 baseline 与 candidate
 examples/external_agent.md      如何接上本地编程智能体
 examples/config.example.toml    模型与 base URL，不含密钥

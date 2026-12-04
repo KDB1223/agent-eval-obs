@@ -1,4 +1,4 @@
-"""Command-line interface: run, replay, compare, list-runs, list-tasks, report, stats, tools, files, failures, grades, timing, events, finals."""
+"""Command-line interface: run, replay, compare, list-runs, list-tasks, report, stats, tools, files, failures, grades, timing, events, finals, thoughts."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from aeo.compare.diff import compare_runs, format_compare
 from aeo.errors import AeoError, UsageError
 from aeo.events import render_events
 from aeo.finals import render_finals
+from aeo.thoughts import render_thoughts
 from aeo.failures import render_failures
 from aeo.files import render_files
 from aeo.grades import render_grades
@@ -200,6 +201,20 @@ def build_parser() -> argparse.ArgumentParser:
     finals_cmd.add_argument("--root", default=".aeo/runs")
     finals_cmd.add_argument("--format", choices=["text", "json"], default="text")
     finals_cmd.set_defaults(func=_cmd_finals)
+
+    thoughts_cmd = commands.add_parser(
+        "thoughts",
+        help="inventory recorded thoughts from a saved run",
+        description=(
+            "Inventory thought events recorded in a saved run. "
+            "Reads trajectory JSONL only. The agent is not re-run."
+        ),
+    )
+    thoughts_cmd.add_argument("run", help="run id or path to a run directory")
+    thoughts_cmd.add_argument("--task", default=None, help="one task id")
+    thoughts_cmd.add_argument("--root", default=".aeo/runs")
+    thoughts_cmd.add_argument("--format", choices=["text", "json"], default="text")
+    thoughts_cmd.set_defaults(func=_cmd_thoughts)
     return parser
 
 
@@ -362,6 +377,13 @@ def _cmd_finals(args: argparse.Namespace) -> int:
     run_dir = resolve_run(args.run, args.root)
     summary = load_summary(run_dir)
     sys.stdout.write(render_finals(summary, run_dir, task_id=args.task, fmt=args.format))
+    return 0
+
+
+def _cmd_thoughts(args: argparse.Namespace) -> int:
+    run_dir = resolve_run(args.run, args.root)
+    summary = load_summary(run_dir)
+    sys.stdout.write(render_thoughts(summary, run_dir, task_id=args.task, fmt=args.format))
     return 0
 
 
