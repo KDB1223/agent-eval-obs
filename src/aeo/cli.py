@@ -1,4 +1,4 @@
-"""Command-line interface: run, replay, compare, list-runs, list-tasks, report, stats, tools, files, failures, grades, timing, events, finals, thoughts."""
+"""Command-line interface: run, replay, compare, list-runs, list-tasks, report, stats, tools, files, failures, grades, timing, events, finals, thoughts, prompts."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from aeo.compare.diff import compare_runs, format_compare
 from aeo.errors import AeoError, UsageError
 from aeo.events import render_events
 from aeo.finals import render_finals
+from aeo.prompts import render_prompts
 from aeo.thoughts import render_thoughts
 from aeo.failures import render_failures
 from aeo.files import render_files
@@ -215,6 +216,20 @@ def build_parser() -> argparse.ArgumentParser:
     thoughts_cmd.add_argument("--root", default=".aeo/runs")
     thoughts_cmd.add_argument("--format", choices=["text", "json"], default="text")
     thoughts_cmd.set_defaults(func=_cmd_thoughts)
+
+    prompts_cmd = commands.add_parser(
+        "prompts",
+        help="inventory recorded prompts from a saved run",
+        description=(
+            "Inventory prompt events recorded in a saved run. "
+            "Reads trajectory JSONL only. The agent is not re-run."
+        ),
+    )
+    prompts_cmd.add_argument("run", help="run id or path to a run directory")
+    prompts_cmd.add_argument("--task", default=None, help="one task id")
+    prompts_cmd.add_argument("--root", default=".aeo/runs")
+    prompts_cmd.add_argument("--format", choices=["text", "json"], default="text")
+    prompts_cmd.set_defaults(func=_cmd_prompts)
     return parser
 
 
@@ -384,6 +399,13 @@ def _cmd_thoughts(args: argparse.Namespace) -> int:
     run_dir = resolve_run(args.run, args.root)
     summary = load_summary(run_dir)
     sys.stdout.write(render_thoughts(summary, run_dir, task_id=args.task, fmt=args.format))
+    return 0
+
+
+def _cmd_prompts(args: argparse.Namespace) -> int:
+    run_dir = resolve_run(args.run, args.root)
+    summary = load_summary(run_dir)
+    sys.stdout.write(render_prompts(summary, run_dir, task_id=args.task, fmt=args.format))
     return 0
 
 
