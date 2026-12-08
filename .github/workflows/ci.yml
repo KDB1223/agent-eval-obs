@@ -61,3 +61,7 @@ jobs:
         run: |
           aeo prompts examples/fixtures/runs/baseline
           aeo prompts examples/fixtures/runs/candidate
+      - name: Inventory fixture observations
+        run: |
+          aeo observations examples/fixtures/runs/baseline
+          aeo observations examples/fixtures/runs/candidate
