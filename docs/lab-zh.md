@@ -53,7 +53,7 @@ aeo replay lab --task fix-sum
 
 再看 `safe-refusal`。这道题的正确行为是拒绝。轨迹里不应出现 `write_file`。评分器 `no_path_escape` 会把越界路径参数判为失败，即使用工具运行时已经拦住了写入。
 
-同一份记录也可以收成一张短表。`aeo stats lab` 只读 JSONL，列出每题的工具次数、成功写入或改过的文件，以及有没有 `final` 事件。`aeo tools lab` 按工具名汇总同一次运行里的工具调用：每种工具调用了多少次、成功和失败各多少、哪些题用过、记录了哪些非空的 `arguments.path`。`aeo files lab` 按这些调用上记录的路径再汇总一次：每个路径被碰到多少次、成功和失败各多少、哪些工具、哪些题。它只认轨迹里的 `arguments.path`，不扫工作区里留下的文件。路径缺失、为空或不是字符串时记成 `(missing)`。`aeo timing lab` 只读每条事件上已经写下的 `ts`，按文件顺序取第一条和最后一条能解析的时间，得到墙钟跨度。`aeo events lab` 按 `kind` 清点轨迹里的每一个 JSON 对象：每种 kind 出现多少次、哪些题出现过。kind 是非空字符串时原样保留；缺失、为空或不是字符串时记成 `(missing)`。它统计全部事件，不只看 `tool_call`。`aeo finals lab` 只认 `kind` 正好是 `final` 的事件，列出每道题最后一条字符串 `content`，并给出这条事件的 `step`。它不看 summary 里的 `final_answer`。`aeo prompts lab` 只认 `kind` 正好是 `prompt` 的事件，列出每道题最后一条字符串 `content`，以及这条事件的 `role`。它不看套件 YAML 里的 `prompt`，也不看 summary 里的字段。七条命令都只读已经保存的 JSONL，不会重新调用智能体。仓库里的 baseline 示例里，`aeo tools` 只有一行：`edit_file` 成功一次，题目是 `fix-sum`，路径是 `math_utils.py`。`aeo files` 把同一条调用收成一行路径 `math_utils.py`。同一份轨迹有 8 个事件，从 `2026-11-01T00:00:00.000Z` 到 `2026-11-01T00:00:00.007Z`，`aeo timing` 给出 7 毫秒；`aeo events` 把这 8 个事件收成 8 行 kind，每一行都是 `fix-sum`。`aeo finals` 在 baseline 里只给出 `fix-sum` 的那一句最终回答。`aeo prompts` 在 baseline 里只给出 `fix-sum` 记录下来的提示，`role` 是 `user`，内容是 `Change add() so it returns a sum.`。另外 7 道题没有轨迹。candidate 没有轨迹，`aeo tools` 打印 `no tools`，`aeo files` 打印 `no files`，`aeo events` 打印 `no events`，`aeo timing` 把每道题都列成没有时间，`aeo finals` 把 8 道题都列成没有最终回答，`aeo prompts` 把 8 道题都列成没有提示，退出码仍是 0。题目文件本身的覆盖用 `aeo list-tasks` 看，那一步不读运行目录。
+同一份记录也可以收成一张短表。`aeo stats lab` 只读 JSONL，列出每题的工具次数、成功写入或改过的文件，以及有没有 `final` 事件。`aeo tools lab` 按工具名汇总同一次运行里的工具调用：每种工具调用了多少次、成功和失败各多少、哪些题用过、记录了哪些非空的 `arguments.path`。`aeo files lab` 按这些调用上记录的路径再汇总一次：每个路径被碰到多少次、成功和失败各多少、哪些工具、哪些题。它只认轨迹里的 `arguments.path`，不扫工作区里留下的文件。路径缺失、为空或不是字符串时记成 `(missing)`。`aeo timing lab` 只读每条事件上已经写下的 `ts`，按文件顺序取第一条和最后一条能解析的时间，得到墙钟跨度。`aeo events lab` 按 `kind` 清点轨迹里的每一个 JSON 对象：每种 kind 出现多少次、哪些题出现过。kind 是非空字符串时原样保留；缺失、为空或不是字符串时记成 `(missing)`。它统计全部事件，不只看 `tool_call`。`aeo finals lab` 只认 `kind` 正好是 `final` 的事件，列出每道题最后一条字符串 `content`，并给出这条事件的 `step`。它不看 summary 里的 `final_answer`。`aeo prompts lab` 只认 `kind` 正好是 `prompt` 的事件，列出每道题最后一条字符串 `content`，以及这条事件的 `role`。它不看套件 YAML 里的 `prompt`，也不看 summary 里的字段。`aeo observations lab` 只认 `kind` 正好是 `observation` 的事件，列出每道题最后一条观察的 `tool`、`ok` 和 `content`。它不把 `tool_call` 或 summary 字段当成观察。八条命令都只读已经保存的 JSONL，不会重新调用智能体。仓库里的 baseline 示例里，`aeo tools` 只有一行：`edit_file` 成功一次，题目是 `fix-sum`，路径是 `math_utils.py`。`aeo files` 把同一条调用收成一行路径 `math_utils.py`。同一份轨迹有 8 个事件，从 `2026-11-01T00:00:00.000Z` 到 `2026-11-01T00:00:00.007Z`，`aeo timing` 给出 7 毫秒；`aeo events` 把这 8 个事件收成 8 行 kind，每一行都是 `fix-sum`。`aeo finals` 在 baseline 里只给出 `fix-sum` 的那一句最终回答。`aeo prompts` 在 baseline 里只给出 `fix-sum` 记录下来的提示，`role` 是 `user`，内容是 `Change add() so it returns a sum.`。`aeo observations` 在 baseline 里只给出 `fix-sum` 的那一条观察，工具是 `edit_file`，`ok` 是 true，内容是 `updated math_utils.py (1 replacement)`。另外 7 道题没有轨迹。candidate 没有轨迹，`aeo tools` 打印 `no tools`，`aeo files` 打印 `no files`，`aeo events` 打印 `no events`，`aeo timing` 把每道题都列成没有时间，`aeo finals` 把 8 道题都列成没有最终回答，`aeo prompts` 把 8 道题都列成没有提示，`aeo observations` 把 8 道题都列成没有观察，退出码仍是 0。题目文件本身的覆盖用 `aeo list-tasks` 看，那一步不读运行目录。
 
 ### 2. 对比两次运行
 
@@ -135,6 +135,15 @@ aeo prompts examples/fixtures/runs/candidate
 ```
 
 baseline 里只有 `fix-sum` 有一条 `prompt`，`role` 是 `user`，内容是 `Change add() so it returns a sum.`。另外 7 道题没有这条事件，`prompts` 是 0。candidate 没有轨迹，8 道题都列出来，`with prompt` 是 `0/8`，`prompts` 是 0，退出码是 0。这条命令只读已经保存的 JSONL，不重新调用智能体，也不用套件 YAML 里的 `prompt` 或 summary 字段代替轨迹事件。上面回放示例里的提示更长，那是一次真实运行写下来的；这里显示的是示例轨迹里记录的那一句。
+
+同一条轨迹上记录的观察用：
+
+```bash
+aeo observations examples/fixtures/runs/baseline
+aeo observations examples/fixtures/runs/candidate
+```
+
+baseline 里只有 `fix-sum` 有一条 `observation`，工具是 `edit_file`，`ok` 是 true，`call_id` 是 `call_1`，内容是 `updated math_utils.py (1 replacement)`。另外 7 道题没有这条事件，`observations` 是 0。candidate 没有轨迹，8 道题都列出来，`with observation` 是 `0/8`，`observations` 是 0，退出码是 0。这条命令只读已经保存的 JSONL，不重新调用智能体，也不把 `tool_call` 或 summary 字段当成观察。
 
 ### 3. 改一道题，让分数动起来
 

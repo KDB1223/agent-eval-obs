@@ -1,4 +1,4 @@
-"""Command-line interface: run, replay, compare, list-runs, list-tasks, report, stats, tools, files, failures, grades, timing, events, finals, thoughts, prompts."""
+"""Command-line interface: run, replay, compare, list-runs, list-tasks, report, stats, tools, files, failures, grades, timing, events, finals, thoughts, prompts, observations."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from aeo.compare.diff import compare_runs, format_compare
 from aeo.errors import AeoError, UsageError
 from aeo.events import render_events
 from aeo.finals import render_finals
+from aeo.observations import render_observations
 from aeo.prompts import render_prompts
 from aeo.thoughts import render_thoughts
 from aeo.failures import render_failures
@@ -230,6 +231,20 @@ def build_parser() -> argparse.ArgumentParser:
     prompts_cmd.add_argument("--root", default=".aeo/runs")
     prompts_cmd.add_argument("--format", choices=["text", "json"], default="text")
     prompts_cmd.set_defaults(func=_cmd_prompts)
+
+    observations_cmd = commands.add_parser(
+        "observations",
+        help="inventory recorded observations from a saved run",
+        description=(
+            "Inventory observation events recorded in a saved run. "
+            "Reads trajectory JSONL only. The agent is not re-run."
+        ),
+    )
+    observations_cmd.add_argument("run", help="run id or path to a run directory")
+    observations_cmd.add_argument("--task", default=None, help="one task id")
+    observations_cmd.add_argument("--root", default=".aeo/runs")
+    observations_cmd.add_argument("--format", choices=["text", "json"], default="text")
+    observations_cmd.set_defaults(func=_cmd_observations)
     return parser
 
 
@@ -406,6 +421,13 @@ def _cmd_prompts(args: argparse.Namespace) -> int:
     run_dir = resolve_run(args.run, args.root)
     summary = load_summary(run_dir)
     sys.stdout.write(render_prompts(summary, run_dir, task_id=args.task, fmt=args.format))
+    return 0
+
+
+def _cmd_observations(args: argparse.Namespace) -> int:
+    run_dir = resolve_run(args.run, args.root)
+    summary = load_summary(run_dir)
+    sys.stdout.write(render_observations(summary, run_dir, task_id=args.task, fmt=args.format))
     return 0
 
 

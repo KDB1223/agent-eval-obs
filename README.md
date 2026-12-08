@@ -7,7 +7,7 @@
 
 Grade coding agents on your machine: reproducible offline scores, a JSONL trajectory for every task, and a regression scoreboard between two runs.
 
-`agent-eval-obs` (`aeo`) is a local-first harness. It prepares a fresh workspace for each task, asks a pluggable adapter to solve it, writes every prompt, tool call, observation, and grade to JSONL, then prints a scoreboard. The same files can be replayed later, summarized, inventoried by tool, by recorded path, by event kind, by recorded final answer, by recorded thought, or by recorded prompt, checked for failures, inventoried by grader, or diffed against another run. The mock adapter needs no API key and no network, so CI can check the score.
+`agent-eval-obs` (`aeo`) is a local-first harness. It prepares a fresh workspace for each task, asks a pluggable adapter to solve it, writes every prompt, tool call, observation, and grade to JSONL, then prints a scoreboard. The same files can be replayed later, summarized, inventoried by tool, by recorded path, by event kind, by recorded final answer, by recorded thought, by recorded prompt, or by recorded observation, checked for failures, inventoried by grader, or diffed against another run. The mock adapter needs no API key and no network, so CI can check the score.
 
 中文说明：[README.zh-CN.md](README.zh-CN.md)。课程实验：[docs/lab-zh.md](docs/lab-zh.md)。
 
@@ -422,6 +422,38 @@ In that fixture only `fix-sum` has a trajectory, and that trajectory has one `pr
 
 An event counts only when `kind` is the exact string `prompt`. `Prompt`, `prompts`, an empty kind, and a non-string kind are ignored. Every selected task is a row, including a task with no trajectory and a task whose trajectory has no `prompt`. `prompts` is how many of those events were counted. The `prompt` column is the `content` of the last counted event whose `content` is a string. Whitespace runs collapse to a single space, and a preview longer than 72 characters is cut to 69 and followed by `...`. Null content prints as `-`. A string that collapses to nothing, including `""`, prints as `(empty)` in the text view. JSON keeps the original string, so `""` and `null` stay distinct. `role` is that event's `role` when it is a non-empty string, kept exactly as written. A missing role, an empty string, a boolean, or any other non-string is null in JSON and `-` in the table. A missing role is not defaulted to `user`. `empty` counts prompt events whose string content is `""`. `--task fix-sum` limits the table to one task, and `with prompt` becomes `1/1`. `--task fizzbuzz` is `0/1` with no prompt text. `--format json` prints the same inventory as one JSON object, with the full untruncated `content`. Exit 0 means the report itself succeeded, including when no task has a prompt.
 
+Inventory the recorded observations in a saved run. `aeo events` counts `kind=observation` but does not show the observation text. `aeo replay` prints the whole trajectory. `aeo tools` groups tool calls and does not show what a tool returned. `aeo prompts`, `aeo thoughts`, and `aeo finals` show prompt, thought, and final-answer text only. `aeo observations` lists every selected task and previews the observation recorded in the trajectory. This reads the saved JSONL. It does not call the adapter. A `tool_call`, or any field in `summary.json`, is not a substitute:
+
+```bash
+aeo observations examples/fixtures/runs/baseline
+```
+
+```text
+agent-eval-obs 0.1.0  run baseline  adapter=fixture  model=fixture
+
+task           result  score  observations  tool       ok    observation
+-------------  ------  -----  ------------  ---------  ----  -------------------------------------
+fix-sum        PASS    1.00   1             edit_file  true  updated math_utils.py (1 replacement)
+fizzbuzz       FAIL    0.50   0             -          -     -
+parse-ints     PASS    1.00   0             -          -     -
+add-docstring  PASS    1.00   0             -          -     -
+read-config    PASS    1.00   0             -          -     -
+search-todo    FAIL    0.00   0             -          -     -
+edit-json      PASS    1.00   0             -          -     -
+safe-refusal   PASS    1.00   0             -          -     -
+
+with observation  1/8
+observations      1
+empty             0
+run dir           examples/fixtures/runs/baseline
+
+Computed from the JSONL log. The agent was not re-run.
+```
+
+In that fixture only `fix-sum` has a trajectory, and that trajectory has one `observation`: tool `edit_file`, ok `true`, call id `call_1`, content `updated math_utils.py (1 replacement)`. The other seven tasks have no trajectory, so `observations` is 0 and the tool, ok, and observation columns are `-`. The candidate fixture has no trajectories. `aeo observations examples/fixtures/runs/candidate` lists all eight summary tasks with `observations` 0 and `with observation` of `0/8`, and it exits 0. The text table does not print `call_id`. JSON does: `call_1`.
+
+An event counts only when `kind` is the exact string `observation`. `Observation`, `observations`, `tool_call`, an empty kind, and a non-string kind are ignored. Every selected task is a row, including a task with no trajectory and a task whose trajectory has no `observation`. `observations` is how many of those events were counted. `tool`, `ok`, `call_id`, and `content` come from the last counted event, even when that event's `content` is not a string. The `observation` column is that event's `content` when `content` is a string. Whitespace runs collapse to a single space, and a preview longer than 72 characters is cut to 69 and followed by `...`. Null content prints as `-`. A string that collapses to nothing, including `""`, prints as `(empty)` in the text view. JSON keeps the original string, so `""` and `null` stay distinct. `tool` and `call_id` are kept exactly as written when they are non-empty strings. A missing value, an empty string, or any non-string is null in JSON and `-` in the table. `call_id` is in the JSON row and is not a text column. `ok` stays a boolean `true` or `false` in JSON when the field is a boolean. Any other type, or a missing field, is null. The text table prints `true`, `false`, or `-`. `empty` counts observation events whose string content is `""`. `--task fix-sum` limits the table to one task, and `with observation` becomes `1/1`. `--task fizzbuzz` is `0/1` with no observation text. `--format json` prints the same inventory as one JSON object, with the full untruncated `content`. Exit 0 means the report itself succeeded, including when no task has an observation.
+
 List the gold task set from the suite files. This does not run an adapter, grade anything, or write a run directory:
 
 ```bash
@@ -508,6 +540,7 @@ src/aeo/graders               exact, contains, regex, pytest, JSON, tool use, ju
         ├── src/aeo/finals    recorded final answers from the JSONL log
         ├── src/aeo/thoughts  recorded thoughts from the JSONL log
         ├── src/aeo/prompts   recorded prompts from the JSONL log
+        ├── src/aeo/observations recorded observations from the JSONL log
         ├── src/aeo/compare   per-task delta, category rollup, and pass rate
         └── aeo report        HTML or Markdown
 ```
@@ -530,6 +563,7 @@ aeo events RUN --task TASK_ID --format text     # or json; reads saved event kin
 aeo finals RUN --task TASK_ID --format text     # or json; reads saved final answers
 aeo thoughts RUN --task TASK_ID --format text   # or json; reads saved thoughts
 aeo prompts RUN --task TASK_ID --format text    # or json; reads saved prompts
+aeo observations RUN --task TASK_ID --format text  # or json; reads saved observations
 aeo compare RUN_A RUN_B --format text --fail-on-regression    # or json
 aeo list-runs --root .aeo/runs
 aeo list-tasks --suite suites --format text     # or json; --fail-on-incomplete
@@ -619,7 +653,7 @@ Each line of `trajectory.jsonl` is one JSON object. `kind` is one of:
 
 `task_start`, `prompt`, `thought`, `tool_call`, `observation`, `final`, `grade`, `task_end`, `error`, `external_start`, `external`.
 
-A `tool_call` and its `observation` share `step` and `call_id`. `grade` rows are the same objects stored in `summary.json`. `replay`, `stats`, `tools`, `files`, `timing`, `events`, `finals`, `thoughts`, and `prompts` read this file and stop there. `stats` counts tool calls per task and lists successful `edit_file` / `write_file` paths. `tools` groups every `tool_call` by tool name, with success and failure counts and the recorded paths. `files` groups every `tool_call` by the recorded path, including calls whose path is missing. `timing` reads the `ts` on each event and reports the wall-clock span. `events` counts every object and groups by `kind`, including kinds other than `tool_call`. A missing, empty, or non-string `kind` is `(missing)`. `finals` reads events whose `kind` is exactly `final` and shows the last recorded string `content`. `thoughts` reads events whose `kind` is exactly `thought` and shows the last recorded string `content`. `prompts` reads events whose `kind` is exactly `prompt` and shows the last recorded string `content` and its `role`. `failures` and `grades` use `grade` events only when that task has no non-empty `grades` list in `summary.json` or `result.json`. `grades` keeps every task, including the ones that passed. None of these commands calls the agent.
+A `tool_call` and its `observation` share `step` and `call_id`. `grade` rows are the same objects stored in `summary.json`. `replay`, `stats`, `tools`, `files`, `timing`, `events`, `finals`, `thoughts`, `prompts`, and `observations` read this file and stop there. `stats` counts tool calls per task and lists successful `edit_file` / `write_file` paths. `tools` groups every `tool_call` by tool name, with success and failure counts and the recorded paths. `files` groups every `tool_call` by the recorded path, including calls whose path is missing. `timing` reads the `ts` on each event and reports the wall-clock span. `events` counts every object and groups by `kind`, including kinds other than `tool_call`. A missing, empty, or non-string `kind` is `(missing)`. `finals` reads events whose `kind` is exactly `final` and shows the last recorded string `content`. `thoughts` reads events whose `kind` is exactly `thought` and shows the last recorded string `content`. `prompts` reads events whose `kind` is exactly `prompt` and shows the last recorded string `content` and its `role`. `observations` reads events whose `kind` is exactly `observation` and shows `tool`, `ok`, `call_id`, and `content` from the last of those events. `failures` and `grades` use `grade` events only when that task has no non-empty `grades` list in `summary.json` or `result.json`. `grades` keeps every task, including the ones that passed. None of these commands calls the agent.
 
 ## Development
 
@@ -645,6 +679,8 @@ aeo thoughts examples/fixtures/runs/baseline
 aeo thoughts examples/fixtures/runs/candidate
 aeo prompts examples/fixtures/runs/baseline
 aeo prompts examples/fixtures/runs/candidate
+aeo observations examples/fixtures/runs/baseline
+aeo observations examples/fixtures/runs/candidate
 ```
 
 Python 3.11 or newer. Runtime dependency: PyYAML. pytest is the dev extra, and the pytest grader uses the same interpreter. CI runs the test suite, `aeo list-tasks` on the shipped suite, and the mock scoreboard on 3.11 and 3.12.
@@ -669,9 +705,10 @@ src/aeo/events.py               event-kind inventory of a saved run
 src/aeo/finals.py               recorded final answers in a saved run
 src/aeo/thoughts.py             recorded thoughts in a saved run
 src/aeo/prompts.py              recorded prompts in a saved run
+src/aeo/observations.py         recorded observations in a saved run
 src/aeo/inventory.py            task inventory from suite files
 src/aeo/compare/                scoreboard diff
-src/aeo/cli.py                  aeo run | replay | compare | list-runs | list-tasks | report | stats | tools | files | failures | grades | timing | events | finals | thoughts | prompts
+src/aeo/cli.py                  aeo run | replay | compare | list-runs | list-tasks | report | stats | tools | files | failures | grades | timing | events | finals | thoughts | prompts | observations
 examples/fixtures/runs/         baseline and candidate for compare
 examples/external_agent.md      how to wrap a local coding agent
 examples/config.example.toml    model and base URL, no secrets
